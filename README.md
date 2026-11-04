@@ -1,6 +1,6 @@
 # Mini Payment Gateway
 
-[![CI](https://github.com/Starscourge/mini-payment-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/Starscourge/mini-payment-gateway/actions/workflows/ci.yml)
+[![CI](https://github.com/Starscourge/payment-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/Starscourge/payment-gateway/actions/workflows/ci.yml)
 
 A payment gateway backend that keeps money records correct under retries, failures and
 concurrency. Merchants create payment orders in INR, a mock bank settles them over a real
@@ -32,8 +32,8 @@ Built with Python 3.12, FastAPI, PostgreSQL 16, Redis 7, SQLAlchemy 2 (async) an
 You need Docker and nothing else.
 
 ```bash
-git clone https://github.com/Starscourge/mini-payment-gateway.git
-cd mini-payment-gateway
+git clone https://github.com/Starscourge/payment-gateway.git
+cd payment-gateway
 docker compose up --build
 ```
 
