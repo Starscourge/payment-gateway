@@ -1,20 +1,12 @@
-# The image needs only app code, migrations, the demo script and the dependency manifests.
-.git
-.github
-.venv
+# An allowlist: the image gets only app code, migrations, the demo script, the entrypoint and
+# the dependency manifests. Anything else in the folder (local secrets, notes, caches) stays out.
+*
+!app/
+!mock_bank/
+!migrations/
+!scripts/
+!docker/
+!alembic.ini
+!pyproject.toml
+!uv.lock
 **/__pycache__
-.mypy_cache
-.pytest_cache
-.ruff_cache
-.coverage
-.coverage.*
-htmlcov
-.env
-.env.*
-.claude
-tests
-docs
-loadtest
-*.md
-*:Zone.Identifier
-.pre-commit-config.yaml
