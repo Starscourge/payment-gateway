@@ -116,7 +116,6 @@ async def test_event_is_delivered_signed_to_the_checked_address(
 async def test_endpoint_that_fails_three_times_still_receives_the_event(
     shop, event_row, endpoint, handlers, db_session
 ):
-    # Milestone 4's finish line.
     endpoint.statuses = [500, 503, None, 200]
 
     for _ in range(4):

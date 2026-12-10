@@ -1,4 +1,4 @@
-"""HMAC request signing, shared by bank callbacks and (in milestone 4) merchant webhooks.
+"""HMAC request signing, shared by bank callbacks and merchant webhooks.
 
 The sender puts ``X-Signature: t=<unix time>,v1=<hex>`` on the request, where v1 is the
 HMAC-SHA256 of ``"{t}.{raw body}"`` keyed with a shared secret. Signing the timestamp along
