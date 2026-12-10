@@ -1,4 +1,4 @@
-"""Milestone 2's finish line: a payment goes from created to succeeded and the ledger balances.
+"""End to end: a payment goes from created to succeeded and the ledger balances.
 
 This runs the real mock bank in-process. Its callbacks are captured, then forwarded to the
 gateway once the worker has finished, because the app and the worker share one test session,

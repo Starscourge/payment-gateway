@@ -199,7 +199,7 @@ async def test_worker_only_claims_kinds_it_handles(
     await worker.process_next_event(db_session, handlers)
     await send_bank_callback(payment["id"], bank_reference="bnk_" + payment["id"][-12:])
 
-    # The payment.succeeded webhook waits for milestone 4's handler.
+    # This fixture registers no webhook handler, so the payment.succeeded event stays pending.
     assert await worker.process_next_event(db_session, handlers) is False
     assert (await outbox_row(db_session, OutboxKind.WEBHOOK)).status == OutboxStatus.PENDING
 
