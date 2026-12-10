@@ -59,8 +59,6 @@ exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 
 [tool.ruff]
 line-length = 100
-# ruff also formats Python blocks inside Markdown; keep the spec's hand-aligned samples as written
-extend-exclude = ["*Project Spec.md"]
 
 [tool.ruff.lint]
 select = [

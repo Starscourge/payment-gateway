@@ -8,8 +8,8 @@ from app.services.payments import ALLOWED_TRANSITIONS, FINAL_STATUSES, can_trans
 
 S = PaymentStatus
 
-# The spec's state machine, written out independently of the implementation.
-SPEC_TRANSITIONS = {
+# The intended state machine, written out independently of the implementation.
+EXPECTED_TRANSITIONS = {
     (S.CREATED, S.PROCESSING),
     (S.CREATED, S.EXPIRED),
     (S.PROCESSING, S.SUCCEEDED),
@@ -19,7 +19,7 @@ SPEC_TRANSITIONS = {
 
 @pytest.mark.parametrize(("current", "target"), list(itertools.product(S, S)))
 def test_exactly_the_spec_transitions_are_allowed(current, target):
-    assert can_transition(current, target) == ((current, target) in SPEC_TRANSITIONS)
+    assert can_transition(current, target) == ((current, target) in EXPECTED_TRANSITIONS)
 
 
 def test_every_status_is_covered():

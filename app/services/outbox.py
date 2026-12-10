@@ -68,8 +68,7 @@ def _enqueue_webhook(
 
     `data` is a snapshot taken now, so the event describes the object as it was when the event
     happened, even if it changes before delivery. The event ID stays the same across retries,
-    which is what lets merchants drop duplicates. Delivery arrives in milestone 4; until then
-    these rows wait in the outbox.
+    which is what lets merchants drop duplicates. The worker's `webhook` handler delivers it.
     """
     return enqueue(
         session,
