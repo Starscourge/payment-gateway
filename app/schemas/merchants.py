@@ -3,13 +3,17 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints
 
-from app.schemas.common import ApiKeyId, MerchantId
+from app.schemas.common import ApiKeyId, MerchantId, NoNullCharacters
 
 
 class CreateMerchantRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
+        NoNullCharacters,
+    ]
     webhook_url: HttpUrl | None = None
 
 

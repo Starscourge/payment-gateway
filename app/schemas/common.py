@@ -1,7 +1,7 @@
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, PlainSerializer, WithJsonSchema
+from pydantic import AfterValidator, BaseModel, PlainSerializer, WithJsonSchema
 
 from app import ids
 
@@ -25,6 +25,17 @@ MerchantId = Annotated[UUID, _serialize_as(ids.MERCHANT), _schema_for(ids.MERCHA
 ApiKeyId = Annotated[UUID, _serialize_as(ids.API_KEY), _schema_for(ids.API_KEY)]
 PaymentId = Annotated[UUID, _serialize_as(ids.PAYMENT), _schema_for(ids.PAYMENT)]
 RefundId = Annotated[UUID, _serialize_as(ids.REFUND), _schema_for(ids.REFUND)]
+
+
+def _reject_null_characters(value: str) -> str:
+    if "\0" in value:
+        raise ValueError("must not contain null characters (U+0000)")
+    return value
+
+
+# For request text that will be stored: JSON strings may contain \u0000, but Postgres TEXT and JSONB
+# can't. List it after StringConstraints, so the length limits still appear in the OpenAPI schema.
+NoNullCharacters = AfterValidator(_reject_null_characters)
 
 
 class ErrorDetail(BaseModel):

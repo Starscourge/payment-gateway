@@ -155,6 +155,23 @@ async def test_callback_with_a_different_reference_is_rejected(
     assert (await fetch(client, merchant, processing))["status"] == "processing"
 
 
+async def test_reference_of_another_payment_is_rejected(
+    client, merchant, make_payment, send_bank_callback, db_session
+):
+    first, second = await make_payment(confirm=True), await make_payment(confirm=True)
+    await send_bank_callback(first["id"], bank_reference="bnk_shared")
+
+    response = await send_bank_callback(second["id"], bank_reference="bnk_shared")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "bank_reference_in_use"
+    assert (await fetch(client, merchant, second))["status"] == "processing"
+    assert await ledger_postings(db_session, second["id"]) == []
+    # The bank can still settle it with a reference of its own.
+    response = await send_bank_callback(second["id"], bank_reference="bnk_own")
+    assert response.json() == {"applied": True}
+
+
 async def test_callback_for_an_unconfirmed_payment_is_rejected(
     client, merchant, make_payment, send_bank_callback, db_session
 ):
@@ -231,6 +248,15 @@ async def test_signed_but_unparseable_body_is_400(send_bank_callback):
         (b'{"payment_id": "pay_1", "bank_reference": "b", "status": "maybe"}', "status"),
         (b'{"payment_id": "pay_1", "status": "succeeded"}', "bank_reference"),
         (b'{"payment_id": "pay_1", "bank_reference": "", "status": "succeeded"}', "bank_reference"),
+        (
+            rb'{"payment_id": "pay_1", "bank_reference": "a\u0000", "status": "failed"}',
+            "bank_reference",
+        ),
+        (
+            rb'{"payment_id": "pay_1", "bank_reference": "b", "status": "failed",'
+            rb' "failure_reason": "a\u0000"}',
+            "failure_reason",
+        ),
     ],
 )
 async def test_signed_but_invalid_body_is_422(send_bank_callback, body, field):

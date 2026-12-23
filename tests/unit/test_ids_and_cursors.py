@@ -6,7 +6,7 @@ import pytest
 
 from app.errors import BadRequest
 from app.ids import format_id, parse_id
-from app.services.pagination import decode_cursor, encode_cursor
+from app.services.pagination import decode_cursor, decode_id_cursor, encode_cursor, encode_id_cursor
 
 
 def test_public_id_round_trip():
@@ -52,9 +52,33 @@ def _b64(raw: str) -> str:
         _b64(f"yesterday|{uuid4().hex}"),
         _b64("2026-10-19T12:00:00+00:00|nope"),
         _b64(f"2026-10-19T12:00:00|{uuid4().hex}"),  # naive timestamp
+        _b64(f"0001-01-01T00:00:00+14:00|{uuid4().hex}"),  # before year 1 in UTC
+        _b64(f"9999-12-31T23:59:59-14:00|{uuid4().hex}"),  # after year 9999 in UTC
     ],
 )
 def test_malformed_cursor_is_a_bad_request(cursor):
     with pytest.raises(BadRequest) as exc_info:
         decode_cursor(cursor)
+    assert exc_info.value.code == "invalid_cursor"
+
+
+@pytest.mark.parametrize("row_id", [1, 2**63 - 1])
+def test_id_cursor_round_trip(row_id):
+    assert decode_id_cursor(encode_id_cursor(row_id)) == row_id
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    [
+        "",
+        "!!!",
+        _b64("abc"),
+        _b64("-1"),
+        _b64("\u00b2"),  # superscript two: str.isdigit() accepts it, int() doesn't
+        _b64(str(2**63)),  # one past BIGINT
+    ],
+)
+def test_malformed_id_cursor_is_a_bad_request(cursor):
+    with pytest.raises(BadRequest) as exc_info:
+        decode_id_cursor(cursor)
     assert exc_info.value.code == "invalid_cursor"

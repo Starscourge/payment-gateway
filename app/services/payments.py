@@ -6,6 +6,7 @@ from typing import Literal
 
 import structlog
 from sqlalchemy import Select, func, select, tuple_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import ids
@@ -18,6 +19,7 @@ log = structlog.get_logger()
 
 BankOutcome = Literal[PaymentStatus.SUCCEEDED, PaymentStatus.FAILED]
 EXPIRY_SWEEP_BATCH = 500
+_BANK_REFERENCE_UNIQUE = "uq_payments_bank_reference"
 
 # Status only moves forward. Refunds never change it; they raise refunded_paise instead.
 ALLOWED_TRANSITIONS: dict[PaymentStatus, frozenset[PaymentStatus]] = {
@@ -103,6 +105,31 @@ async def _lock_for_bank(session: AsyncSession, payment_id: uuid.UUID) -> Paymen
     return payment
 
 
+async def _flush_bank_reference(
+    session: AsyncSession, *, payment_id: uuid.UUID, bank_reference: str
+) -> None:
+    """Flush a payment that was just given `bank_reference`; Conflict if another payment has it.
+
+    The UNIQUE constraint decides, rather than a SELECT beforehand: two callbacks arriving
+    together with one reference would both pass such a check.
+    """
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        if getattr(exc.driver_exception, "constraint_name", None) != _BANK_REFERENCE_UNIQUE:
+            raise
+        # The bank reused a reference, so we can't tell which payment it means: a case for
+        # reconciliation. This payment stays as it was.
+        log.error(
+            "bank_reference_in_use",
+            payment_id=ids.format_id(ids.PAYMENT, payment_id),
+            received=bank_reference,
+        )
+        raise Conflict(
+            "bank_reference_in_use", "The bank reference already belongs to another payment."
+        ) from None
+
+
 async def confirm_payment(
     session: AsyncSession, *, merchant_id: uuid.UUID, payment_id: uuid.UUID
 ) -> Payment:
@@ -137,7 +164,7 @@ async def record_bank_reference(
     payment = await _lock_for_bank(session, payment_id)
     if payment.bank_reference is None:
         payment.bank_reference = bank_reference
-        await session.flush()
+        await _flush_bank_reference(session, payment_id=payment_id, bank_reference=bank_reference)
     elif payment.bank_reference != bank_reference:
         log.error(
             "bank_reference_mismatch",
@@ -182,7 +209,7 @@ async def apply_bank_result(
     payment.bank_reference = bank_reference
     if outcome == PaymentStatus.FAILED:
         payment.failure_reason = failure_reason or "declined"
-    await session.flush()
+    await _flush_bank_reference(session, payment_id=payment_id, bank_reference=bank_reference)
     if outcome == PaymentStatus.SUCCEEDED:
         await ledger.post_payment_succeeded(session, payment)
     await outbox.enqueue_payment_event(session, payment)

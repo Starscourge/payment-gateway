@@ -45,7 +45,10 @@ async def list_webhook_events(
 async def redeliver_webhook_event(
     merchant: CurrentMerchant, event_id: str, session: SessionDep
 ) -> WebhookEventOut:
-    """Re-queue a failed or dead event for immediate delivery, with a fresh set of attempts."""
+    """Re-queue a failed or dead event for immediate delivery, with a fresh set of attempts.
+
+    Fails with 409 if the event was already delivered, or is still waiting for its first attempt.
+    """
     parsed = ids.parse_id(ids.EVENT, event_id)
     if parsed is None:
         raise WebhookEventNotFound()

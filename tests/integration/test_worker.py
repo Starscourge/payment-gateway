@@ -192,6 +192,24 @@ async def test_worker_records_nothing_new_if_the_callback_stored_the_reference_f
     assert (stored.status, stored.bank_reference) == (PaymentStatus.SUCCEEDED, reference)
 
 
+async def test_reference_of_another_payment_fails_the_submission(
+    make_payment, handlers, send_bank_callback, db_session
+):
+    payment, other = await make_payment(confirm=True), await make_payment(confirm=True)
+    reference = "bnk_" + payment["id"][-12:]  # what the fake bank will answer for `payment`
+    await send_bank_callback(other["id"], bank_reference=reference)
+
+    await worker.process_next_event(db_session, handlers)
+
+    event = await db_session.scalar(
+        select(OutboxEvent).where(OutboxEvent.payload["payment_id"].astext == payment["id"])
+    )
+    assert (event.status, event.attempts) == (OutboxStatus.PENDING, 1)
+    assert "already belongs to another payment" in event.last_error
+    stored = await payment_row(db_session, payment["id"])
+    assert (stored.status, stored.bank_reference) == (PaymentStatus.PROCESSING, None)
+
+
 async def test_worker_only_claims_kinds_it_handles(
     make_payment, handlers, send_bank_callback, db_session
 ):

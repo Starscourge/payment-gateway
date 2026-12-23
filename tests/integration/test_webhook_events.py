@@ -9,6 +9,7 @@ from sqlalchemy import update
 
 from app.models import OutboxEvent, OutboxKind, OutboxStatus
 from app.security.ssrf import UrlPolicy
+from app.services.pagination import encode_id_cursor
 from app.worker import main as worker
 from app.worker.handlers import deliver_webhook
 from tests.helpers import settle_payment
@@ -119,6 +120,36 @@ async def test_dead_event_can_be_redelivered(client, shop, bank_secret, handlers
     assert (await log(client, shop))["data"][0]["status"] == "done"
 
 
+async def test_failed_event_can_be_redelivered_more_than_once(
+    client, shop, bank_secret, handlers, endpoint_statuses, db_session
+):
+    endpoint_statuses[:] = [500]
+    await settle_payment(client, shop, bank_secret)
+    await worker.process_next_event(db_session, handlers)
+    event_id = (await log(client, shop))["data"][0]["id"]
+
+    # The second request finds zero attempts, but the event has failed before: still allowed.
+    for _ in range(2):
+        response = await client.post(
+            f"/v1/webhook-events/{event_id}/redeliver", headers=shop.headers
+        )
+        assert response.status_code == 200
+        assert (response.json()["status"], response.json()["attempts"]) == ("pending", 0)
+
+
+async def test_event_waiting_for_its_first_attempt_cannot_be_redelivered(client, shop, bank_secret):
+    await settle_payment(client, shop, bank_secret)
+    event = (await log(client, shop))["data"][0]
+
+    response = await client.post(
+        f"/v1/webhook-events/{event['id']}/redeliver", headers=shop.headers
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "webhook_event_not_attempted"
+    assert (await log(client, shop))["data"] == [event]  # still queued, unchanged
+
+
 async def test_delivered_event_cannot_be_redelivered(
     client, shop, bank_secret, handlers, db_session
 ):
@@ -145,6 +176,7 @@ async def test_unknown_event_cannot_be_redelivered(client, shop, event_id):
         ({"status": "failed"}, 422, "validation_error"),
         ({"limit": 0}, 422, "validation_error"),
         ({"cursor": "not-a-cursor"}, 400, "invalid_cursor"),
+        ({"cursor": encode_id_cursor(2**63)}, 400, "invalid_cursor"),  # one past BIGINT
     ],
 )
 async def test_log_rejects_bad_parameters(client, shop, params, status_code, code):
