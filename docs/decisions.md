@@ -42,7 +42,8 @@ rows strictly older (`WHERE (created_at, id) < (…)`), served by the
 `(merchant_id, created_at DESC, id DESC)` index. Unlike `OFFSET`, payments created between
 page requests never cause duplicates or skipped rows. `id` breaks ties, because rows created in
 one transaction share a `now()` timestamp. Cursors aren't signed: tampering can only move the
-starting point, since the merchant filter still applies.
+starting point, since the merchant filter still applies. A decoded value the database couldn't
+hold (an ID past `BIGINT`, a time outside the supported years) is a 400 like any malformed cursor.
 
 ### 6. Amounts are strict integers
 
@@ -68,7 +69,8 @@ rather than `BaseHTTPMiddleware`, which runs each request in an extra task.
 Each test runs in a transaction that is rolled back. `join_transaction_mode="create_savepoint"`
 turns the app's own `commit()` into a savepoint release, so the code under test is unchanged.
 The test database schema is rebuilt from the Alembic migrations every run, so the migrations
-are tested too, and CI runs `alembic check` to catch models that drift from them.
+are tested too, and CI runs `alembic check` to catch models that drift from them. Rebuilding
+erases the database, so the suite refuses to start unless its name ends in `_test`.
 
 ### 10. No ORM relationships (for now)
 
@@ -87,6 +89,11 @@ and the payment could stay `processing` for good. So the callback carries `payme
 stores the one from the callback, which is safe because the HMAC signature proves the bank sent
 it. A different stored reference is rejected with 409. The worker writes its reference only
 `WHERE bank_reference IS NULL`, so whichever side arrives first wins and the other agrees.
+
+A reference that already belongs to another payment is a 409 `bank_reference_in_use`, and the
+payment stays `processing`: the bank contradicted itself, so guessing could record money that never
+moved. The `UNIQUE` constraint detects it, because two callbacks arriving together would both pass a
+`SELECT` made beforehand.
 
 ### 12. The worker claims one outbox event per transaction
 
@@ -311,8 +318,10 @@ and deduplicate on. The partial unique expression index `outbox_event_id ON outb
 /v1/webhook-events` pages newest first by the outbox's increasing `id` (served by
 `outbox_webhook_events ON outbox (merchant_id, id DESC) WHERE kind = 'webhook'`), filters by
 status, and embeds each event's attempts. `POST /v1/webhook-events/{id}/redeliver` re-queues a
-pending or dead event with a fresh set of attempts; a delivered one is a 409, since only failed
-or dead events need another try. It takes the row lock, so it waits out a delivery in progress
+failed or dead event with a fresh set of attempts. A delivered event is a 409, and so is one still
+waiting for its first attempt, which is already queued. "Has failed" means `last_error` is set, not
+`attempts > 0`: re-queuing resets `attempts`, so repeating a redelivery request would otherwise be
+an error. It takes the row lock, so it waits out a delivery in progress
 instead of racing it.
 
 "Due now" is the database's `now()`, not the app's clock: the worker compares `next_attempt_at`
@@ -393,3 +402,13 @@ that time waiting on round trips, so the settlement median rose from 3.7 s to 9.
 settled per minute, with no code change, because workers claim events with `FOR UPDATE SKIP
 LOCKED`. Afterwards every succeeded payment had exactly one ledger posting, and merchant balances
 matched payments minus refunds to the paisa. The numbers are in the README.
+
+## Input validation
+
+### 42. Null characters are rejected at the edge
+
+JSON strings may contain `\u0000`, but Postgres can't store it in `TEXT` or `JSONB`, so it would
+surface as a database error and a 500. Request text that gets stored (payment descriptions, merchant
+names, the bank's references and failure reasons) carries the `NoNullCharacters` validator from
+`app/schemas/common.py`, which makes it a 422. Rejecting is better than stripping, which would
+silently change what the merchant sent.

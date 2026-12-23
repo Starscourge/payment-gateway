@@ -68,6 +68,14 @@ async def redeliver(
         raise WebhookEventNotFound()
     if event.status == OutboxStatus.DONE:
         raise Conflict("webhook_event_delivered", "This event was already delivered.")
+    # Every failure sets last_error and re-queuing keeps it, so an event without one is still
+    # waiting for its first attempt. (attempts == 0 would also match an event that was just
+    # re-queued, and turn a repeated redelivery request into an error.)
+    if event.last_error is None:
+        raise Conflict(
+            "webhook_event_not_attempted",
+            "This event is already queued for its first delivery attempt.",
+        )
     outbox.requeue(event)
     await session.flush()
     return event, (await _deliveries(session, [event.id]))[event.id]

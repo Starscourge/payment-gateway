@@ -99,6 +99,7 @@ async def test_amount_limits_are_inclusive(client, merchant, amount):
         ({"amount_paise": True}, "amount_paise"),
         ({"amount_paise": 500, "currency": "USD"}, "currency"),
         ({"amount_paise": 500, "description": "x" * 256}, "description"),
+        ({"amount_paise": 500, "description": "a\0b"}, "description"),  # Postgres can't store it
         ({"amount_paise": 500, "amount": 500}, "amount"),  # a typo isn't silently ignored
     ],
 )

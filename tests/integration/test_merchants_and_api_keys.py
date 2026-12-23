@@ -40,6 +40,7 @@ async def test_api_key_is_stored_only_as_a_hash(client, db_session, merchant):
         {"name": ""},
         {"name": "   "},
         {"name": "x" * 201},
+        {"name": "Acme\0"},  # Postgres can't store a null character
         {"name": "Acme", "webhook_url": "not a url"},
         {"name": "Acme", "unexpected": 1},
     ],

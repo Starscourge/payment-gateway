@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models import PaymentStatus
-from app.schemas.common import PaymentId
+from app.schemas.common import NoNullCharacters, PaymentId
 
 MAX_AMOUNT_PAISE = 10_000_000  # Rs 1 lakh
 
@@ -18,7 +18,7 @@ class CreatePaymentRequest(BaseModel):
         Field(strict=True, ge=1, le=MAX_AMOUNT_PAISE, description="Amount in paise (100 = Rs 1)."),
     ]
     currency: Literal["INR"] = "INR"
-    description: Annotated[str, StringConstraints(max_length=255)] | None = None
+    description: Annotated[str, StringConstraints(max_length=255), NoNullCharacters] | None = None
 
 
 class PaymentOut(BaseModel):

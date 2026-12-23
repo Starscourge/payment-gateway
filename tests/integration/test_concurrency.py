@@ -128,6 +128,23 @@ async def test_parallel_duplicate_callbacks_settle_once(
     assert await balance(live_client, acme) == 30_000
 
 
+async def test_parallel_callbacks_sharing_a_reference_settle_one_payment(
+    live_client, acme, bank_secret
+):
+    payments = [await create_payment(live_client, acme, confirm=True) for _ in range(5)]
+
+    # Different payments, so no row lock orders these: only the UNIQUE constraint does.
+    responses = await asyncio.gather(
+        *(
+            post_bank_callback(live_client, bank_secret, payment["id"], bank_reference="bnk_same")
+            for payment in payments
+        )
+    )
+
+    assert Counter(response.status_code for response in responses) == {200: 1, 409: 4}
+    assert await balance(live_client, acme) == 50_000
+
+
 async def test_parallel_confirms_submit_to_the_bank_once(live_client, acme, committed_sessions):
     payment = await create_payment(live_client, acme)
 

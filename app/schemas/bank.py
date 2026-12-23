@@ -5,8 +5,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.models import PaymentStatus
+from app.schemas.common import NoNullCharacters
 
-BankReference = Annotated[str, StringConstraints(min_length=1, max_length=64)]
+BankReference = Annotated[str, StringConstraints(min_length=1, max_length=64), NoNullCharacters]
+FailureReason = Annotated[str, StringConstraints(max_length=255), NoNullCharacters]
 
 
 class BankSubmissionAccepted(BaseModel):
@@ -22,7 +24,7 @@ class BankCallback(BaseModel):
     payment_id: Annotated[str, StringConstraints(max_length=64)]
     bank_reference: BankReference
     status: Literal[PaymentStatus.SUCCEEDED, PaymentStatus.FAILED]
-    failure_reason: Annotated[str, StringConstraints(max_length=255)] | None = None
+    failure_reason: FailureReason | None = None
 
 
 class BankCallbackAck(BaseModel):
