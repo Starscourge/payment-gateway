@@ -114,6 +114,13 @@ def _run_migrations(connection: Connection) -> None:
 @pytest.fixture(scope="session")
 async def engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
     url = make_url(settings.database_url)
+    # The schema is dropped below, so a mistyped TEST_DATABASE_URL must not reach real data.
+    if not (url.database or "").endswith("_test"):
+        pytest.exit(
+            f"TEST_DATABASE_URL names the database {url.database!r}, and the tests erase it: "
+            "use one whose name ends in '_test'.",
+            returncode=2,
+        )
     await _create_database_if_missing(url)
     engine = create_async_engine(url)
     async with engine.begin() as connection:
